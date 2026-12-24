@@ -102,18 +102,20 @@ function Extract-Archive ($file) {
 }
 
 function Get-Latest-Mpv($Arch) {
-    $filename = ""
-    $download_link = ""
-    $api_gh = "https://api.github.com/repos/dyphire/mpv-winbuild/releases/latest"
-    $json = Invoke-WebRequest $api_gh -MaximumRedirection 0 -ErrorAction Ignore -UseBasicParsing | ConvertFrom-Json
-    $filename = $json.assets | where { $_.name -Match "mpv-$Arch-[0-9]{8}" } | Select-Object -ExpandProperty name
-    $download_link = $json.assets | where { $_.name -Match "mpv-$Arch-[0-9]{8}" } | Select-Object -ExpandProperty browser_download_url
-    if ($filename -is [array]) {
-        return $filename[0], $download_link[0]
+    # The newest release may not contain every architecture. Find the newest
+    # release with a matching asset instead of indexing an empty result.
+    $api_gh = "https://api.github.com/repos/dyphire/mpv-winbuild/releases?per_page=10"
+    $releases = Invoke-RestMethod -Uri $api_gh -Headers @{ "User-Agent" = $useragent } -ErrorAction Stop
+    $pattern = "^mpv-$Arch-[0-9]{8}-git-[a-z0-9-]+\.7z$"
+
+    foreach ($release in $releases) {
+        $asset = $release.assets | Where-Object { $_.name -Match $pattern } | Select-Object -First 1
+        if ($asset) {
+            return $asset.name, $asset.browser_download_url
+        }
     }
-    else {
-        return $filename, $download_link
-    }
+
+    throw "No mpv build for architecture '$Arch' was found in the latest 10 releases."
 }
 
 function Get-Latest-Ytplugin ($plugin) {
@@ -138,16 +140,18 @@ function Get-Latest-Ytplugin ($plugin) {
 }
 
 function Get-Latest-FFmpeg ($Arch) {
-    $api_gh = "https://api.github.com/repos/dyphire/mpv-winbuild/releases/latest"
-    $json = Invoke-WebRequest $api_gh -MaximumRedirection 0 -ErrorAction Ignore -UseBasicParsing | ConvertFrom-Json
-    $filename = $json.assets | where { $_.name -Match "ffmpeg-$Arch-git-" } | Select-Object -ExpandProperty name
-    $download_link = $json.assets | where { $_.name -Match "ffmpeg-$Arch-git-" } | Select-Object -ExpandProperty browser_download_url
-    if ($filename -is [array]) {
-        return $filename[0], $download_link[0]
+    $api_gh = "https://api.github.com/repos/dyphire/mpv-winbuild/releases?per_page=10"
+    $releases = Invoke-RestMethod -Uri $api_gh -Headers @{ "User-Agent" = $useragent } -ErrorAction Stop
+    $pattern = "^ffmpeg-$Arch-git-[a-z0-9-]+\.7z$"
+
+    foreach ($release in $releases) {
+        $asset = $release.assets | Where-Object { $_.name -Match $pattern } | Select-Object -First 1
+        if ($asset) {
+            return $asset.name, $asset.browser_download_url
+        }
     }
-    else {
-        return $filename, $download_link
-    }
+
+    throw "No FFmpeg build for architecture '$Arch' was found in the latest 10 releases."
 }
 
 function Get-Arch {
